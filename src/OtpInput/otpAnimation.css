@@ -1,0 +1,341 @@
+/* ==========================================================================
+   OTP "verify" animation  (used by Components/OtpInput through its `stage` prop)
+
+   idle       the six boxes sit in a row; the active one glows, every digit "lands" with a pop
+   verifying  the card opens an arena, the boxes lift off, gather on a hexagon, spin up around
+              a glowing orbit, spiral into the centre and burst into ONE amber crystal that
+              spins a loader ring while the server answers
+   success    shockwave + the loader ring closes, the crystal turns green, a tick is drawn,
+              sparks fly out, the whole card glows green and the button shines
+   error      the crystal turns red, shakes and cracks into a cross, then the boxes fall back
+              into their row
+
+   The timeline of the swirl is --otp-run. The parent (see Demo.jsx) waits at least that long before it
+   reports a result, so the show always finishes. Per-box positions (--hx --hy --sx --k --i)
+   and the ring size (--R) are measured in JS (OtpInput), everything else is CSS.
+   ========================================================================== */
+
+.otp-stage {
+  --otp-run: 2.7s;
+  --otp-warn: #f59e0b;
+  --otp-ok: #10b981;
+  --otp-bad: #ef4444;
+  --s: 0.5; /* size of a box while it swirls (1 = normal) */
+  --R: 44px; /* radius of the hexagon the boxes gather on */
+  position: relative;
+}
+
+/* the arena: the card grows so the whole show fits inside it, nothing overlaps the text */
+.otp-arena {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 3.5rem;
+  transition: min-height 0.55s cubic-bezier(0.3, 0.9, 0.2, 1);
+}
+.otp-stage:not([data-stage="idle"]) .otp-arena { min-height: 10.5rem; }
+.otp-row { position: relative; z-index: 2; width: 100%; }
+
+/* ------------------------------ typing (idle) ----------------------------- */
+.otp-box:focus:not(.otp-pop):not(:disabled) { animation: otp-focus 1.5s ease-in-out infinite; }
+@keyframes otp-focus {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(0, 153, 153, 0.25), 0 0 0 rgba(0, 214, 214, 0); }
+  50% { box-shadow: 0 0 0 6px rgba(0, 153, 153, 0.12), 0 0 20px rgba(0, 214, 214, 0.4); }
+}
+/* a digit lands in its box */
+.otp-pop { animation: otp-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.5); }
+@keyframes otp-pop {
+  0% { scale: 0.84; }
+  60% { scale: 1.09; }
+  100% { scale: 1; }
+}
+
+/* --------------------------- light behind the show ------------------------ */
+.otp-aura {
+  position: absolute;
+  inset: -0.5rem -2.5rem;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--otp-warn) 30%, transparent), transparent 78%);
+  opacity: 0;
+  animation: otp-aura-in 0.9s ease 0.1s forwards, otp-aura-breathe 1.8s ease-in-out 1s infinite;
+}
+@keyframes otp-aura-in { to { opacity: 1; } }
+@keyframes otp-aura-breathe {
+  0%, 100% { scale: 1; opacity: 0.85; }
+  50% { scale: 1.08; opacity: 1; }
+}
+.otp-stage[data-stage="success"] .otp-aura {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--otp-ok) 42%, transparent), transparent 78%);
+  animation: otp-aura-burst 1s ease-out both, otp-aura-breathe 2.2s ease-in-out 1s infinite;
+}
+.otp-stage[data-stage="error"] .otp-aura {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--otp-bad) 32%, transparent), transparent 78%);
+  animation: otp-aura-burst 0.6s ease-out both;
+}
+@keyframes otp-aura-burst {
+  0% { opacity: 0.2; scale: 0.5; }
+  45% { opacity: 1; scale: 1.25; }
+  100% { opacity: 0.9; scale: 1; }
+}
+
+/* ------------------------------- orbit ring ------------------------------- */
+.otp-orbit {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: 1;
+  pointer-events: none;
+  width: calc(var(--R) * 2 + 1.4rem);
+  height: calc(var(--R) * 2 + 1.4rem);
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--otp-warn) 45%, transparent);
+  opacity: 0;
+  animation: otp-orbit var(--otp-run) cubic-bezier(0.45, 0.05, 0.3, 1) both;
+}
+.otp-orbit::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 58%, color-mix(in srgb, var(--otp-warn) 85%, white) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: otp-orbit-sweep 0.8s linear infinite;
+}
+@keyframes otp-orbit {
+  0%, 12% { opacity: 0; scale: 0.5; rotate: 0deg; }
+  26% { opacity: 1; scale: 1; }
+  72% { opacity: 1; scale: 1.12; }
+  100% { opacity: 0; scale: 0.25; rotate: -540deg; }
+}
+@keyframes otp-orbit-sweep { to { rotate: 360deg; } }
+
+/* ----------------------------- swirling boxes ----------------------------- */
+.otp-stage[data-stage="verifying"] .otp-row,
+.otp-stage[data-stage="success"] .otp-row,
+.otp-stage[data-stage="error"] .otp-row {
+  pointer-events: none;
+  animation: otp-spin var(--otp-run) cubic-bezier(0.45, 0.05, 0.3, 1) both;
+}
+.otp-stage[data-stage="verifying"] .otp-box,
+.otp-stage[data-stage="success"] .otp-box,
+.otp-stage[data-stage="error"] .otp-box {
+  animation: otp-box var(--otp-run) cubic-bezier(0.45, 0.05, 0.3, 1) calc(var(--i, 0) * 35ms) both;
+  border-color: var(--otp-warn) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--otp-warn) 50%, transparent), 0 0 16px color-mix(in srgb, var(--otp-warn) 45%, transparent);
+  opacity: 1;
+}
+
+@keyframes otp-spin {
+  0%, 12% { rotate: 0deg; }
+  84% { rotate: 720deg; }
+  100% { rotate: 900deg; }
+}
+
+/* lift off -> hexagon -> breathe in and out while spinning -> spiral into the centre.
+   position = slot + translate; a multiple m of the hexagon spot is  translate = m*h - slot  */
+@keyframes otp-box {
+  0% { translate: 0 0; scale: 1; rotate: 0deg; opacity: 1; filter: brightness(1); }
+  18% { translate: calc(var(--hx) - var(--sx)) var(--hy); scale: var(--s); rotate: calc(var(--k) * 45deg); opacity: 1; filter: brightness(1.2); }
+  40% { translate: calc(var(--hx) * 1.3 - var(--sx)) calc(var(--hy) * 1.3); scale: calc(var(--s) * 0.9); rotate: calc(var(--k) * -70deg); filter: brightness(1.3); }
+  60% { translate: calc(var(--hx) * 0.9 - var(--sx)) calc(var(--hy) * 0.9); scale: calc(var(--s) * 1.1); rotate: calc(var(--k) * 110deg); filter: brightness(1.5); }
+  78% { translate: calc(var(--hx) * 0.55 - var(--sx)) calc(var(--hy) * 0.55); scale: calc(var(--s) * 0.8); rotate: calc(var(--k) * -160deg); filter: brightness(1.8); }
+  92% { translate: calc(var(--hx) * 0.15 - var(--sx)) calc(var(--hy) * 0.15); scale: 0.34; rotate: calc(var(--k) * 200deg); opacity: 1; filter: brightness(2.4); }
+  100% { translate: calc(var(--sx) * -1) 0; scale: 0.1; rotate: 0deg; opacity: 0; filter: brightness(3); }
+}
+
+/* wrong code: the boxes fall back into their places */
+.otp-return { animation: otp-return 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 40ms) both; }
+@keyframes otp-return {
+  from { scale: 0.3; opacity: 0; translate: 0 -14px; }
+  to { scale: 1; opacity: 1; translate: 0 0; }
+}
+
+/* ------------------------------ the centre crystal ------------------------ */
+.otp-core {
+  --c: var(--otp-warn);
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: 3;
+  /* bigger than every child, so each child's  inset:0 + margin:auto  really centres it (an over-wide child would stick to the corner) */
+  width: 8rem;
+  height: 8rem;
+  pointer-events: none;
+}
+.otp-core > * { position: absolute; inset: 0; margin: auto; }
+.otp-stage[data-stage="success"] .otp-core { --c: var(--otp-ok); }
+.otp-stage[data-stage="error"] .otp-core { --c: var(--otp-bad); }
+
+.otp-core-box {
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 0.85rem;
+  border: 2px solid var(--c);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 38%, transparent), color-mix(in srgb, var(--c) 8%, transparent));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 12px color-mix(in srgb, var(--c) 30%, transparent);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  scale: 0.2;
+  animation: otp-core-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) calc(var(--otp-run) - 0.55s) both,
+             otp-core-wait 1.2s ease-in-out calc(var(--otp-run) + 0.05s) infinite;
+}
+.otp-core-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 9999px;
+  background: var(--c);
+  box-shadow: 0 0 12px var(--c);
+}
+.otp-core-check,
+.otp-core-x {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1.6rem;
+  height: 1.6rem;
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  opacity: 0;
+}
+
+/* loader ring that spins while we wait for the server */
+.otp-core-spin {
+  width: 4.3rem;
+  height: 4.3rem;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 50%, var(--c) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  opacity: 0;
+  animation: otp-core-spin-in 0.4s ease calc(var(--otp-run) - 0.3s) forwards, otp-orbit-sweep 0.9s linear calc(var(--otp-run) - 0.3s) infinite;
+}
+@keyframes otp-core-spin-in { to { opacity: 1; } }
+
+/* flashes (when the boxes melt in, and the big ones on success / error) */
+.otp-core-flash,
+.otp-core-shock {
+  width: 4.6rem;
+  height: 4.6rem;
+  border-radius: 9999px;
+  border: 2px solid var(--c);
+  opacity: 0;
+  scale: 0.4;
+}
+.otp-stage[data-stage="verifying"] .otp-core-flash { animation: otp-core-flash 0.6s ease-out calc(var(--otp-run) - 0.15s) both; }
+@keyframes otp-core-flash {
+  0% { opacity: 0.8; scale: 0.4; }
+  100% { opacity: 0; scale: 1.5; }
+}
+
+@keyframes otp-core-in {
+  from { opacity: 0; scale: 0.2; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes otp-core-wait {
+  0%, 100% { box-shadow: 0 0 14px color-mix(in srgb, var(--c) 40%, transparent), inset 0 0 8px color-mix(in srgb, var(--c) 25%, transparent); }
+  50% { box-shadow: 0 0 34px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 16px color-mix(in srgb, var(--c) 40%, transparent); }
+}
+
+/* ------------------------------ success ----------------------------------- */
+.otp-stage[data-stage="success"] .otp-core-box {
+  animation: otp-core-in 0.01s both, otp-core-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+}
+.otp-stage[data-stage="success"] .otp-core-dot { opacity: 0; transition: opacity 0.15s; }
+.otp-stage[data-stage="success"] .otp-core-check { animation: otp-core-draw 0.5s ease-out 0.22s both; }
+.otp-stage[data-stage="success"] .otp-core-spin {
+  background: conic-gradient(var(--c), var(--c));
+  animation: otp-core-ring-close 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.otp-stage[data-stage="success"] .otp-core-shock { animation: otp-core-shock 1.1s cubic-bezier(0.1, 0.7, 0.2, 1) both; }
+.otp-stage[data-stage="success"] .otp-core-flash { animation: otp-core-ripple 1.8s ease-out 0.3s infinite; }
+
+@keyframes otp-core-pop {
+  0% { scale: 1; }
+  40% { scale: 1.22; }
+  100% { scale: 1; }
+}
+@keyframes otp-core-draw {
+  from { opacity: 1; stroke-dashoffset: 28; }
+  to { opacity: 1; stroke-dashoffset: 0; }
+}
+@keyframes otp-core-ring-close {
+  0% { opacity: 1; scale: 1; }
+  100% { opacity: 0.55; scale: 1.08; }
+}
+@keyframes otp-core-shock {
+  0% { opacity: 0.9; scale: 0.4; border-width: 5px; }
+  100% { opacity: 0; scale: 3.4; border-width: 1px; }
+}
+@keyframes otp-core-ripple {
+  0% { opacity: 0.5; scale: 1; }
+  100% { opacity: 0; scale: 1.9; }
+}
+
+/* sparks that fly out when the code is accepted */
+.otp-spark {
+  position: absolute !important;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--sc);
+  box-shadow: 0 0 10px var(--sc);
+  animation: otp-spark 1s cubic-bezier(0.1, 0.8, 0.3, 1) var(--sw) both;
+}
+@keyframes otp-spark {
+  0% { translate: 0 0; scale: 0.4; opacity: 1; }
+  70% { opacity: 1; }
+  100% { translate: var(--sx2) var(--sy2); scale: 0.2; opacity: 0; }
+}
+
+/* -------------------------------- error ----------------------------------- */
+.otp-stage[data-stage="error"] .otp-core-box {
+  animation: otp-core-in 0.01s both, otp-core-shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.otp-stage[data-stage="error"] .otp-core-dot { opacity: 0; }
+.otp-stage[data-stage="error"] .otp-core-x { animation: otp-core-draw 0.35s ease-out 0.1s both; }
+.otp-stage[data-stage="error"] .otp-core-spin { animation: otp-core-ring-close 0.4s ease-out both; opacity: 0.4; }
+.otp-stage[data-stage="error"] .otp-core-shock { animation: otp-core-shock 0.7s ease-out both; }
+@keyframes otp-core-shake {
+  0%, 100% { translate: 0 0; }
+  15%, 55% { translate: -7px 0; }
+  35%, 75% { translate: 7px 0; }
+  90% { translate: -2px 0; }
+}
+
+/* ----------------------- text / button that change with the stage ---------- */
+.otp-swap { animation: otp-swap 0.4s ease backwards; }
+@keyframes otp-swap {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.otp-dim { opacity: 0.3; transition: opacity 0.3s; pointer-events: none; }
+
+.otp-shine { position: relative; overflow: hidden; }
+.otp-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  translate: -120% 0;
+  animation: otp-shine 1.1s ease-out 0.3s both;
+}
+@keyframes otp-shine { to { translate: 120% 0; } }
+
+/* no motion: skip the swirl, show the centre crystal straight away */
+@media (prefers-reduced-motion: reduce) {
+  .otp-stage[data-stage] .otp-row,
+  .otp-stage[data-stage] .otp-orbit { animation: none; }
+  .otp-stage:not([data-stage="idle"]) .otp-box { animation: none; opacity: 0; }
+  .otp-stage:not([data-stage="idle"]) .otp-orbit { opacity: 0; }
+  .otp-core-box, .otp-core-spin { animation-delay: 0s; }
+}
